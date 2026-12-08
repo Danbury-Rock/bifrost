@@ -8217,17 +8217,16 @@ func convertBifrostCodeExecCallToAnthropicBlocks(msg *schemas.ResponsesMessage) 
 	}
 	inner.Content = innerContent
 
-	// 3. outer *_tool_result block wrapping the inner content object.
+	// 3. outer *_tool_result block wrapping the inner content object. No caller:
+	// cec.Caller is the server_tool_use's (code_execution_20260521 tags every call
+	// {"type":"direct"}), and Anthropic refuses caller on a code-execution result
+	// block when the turn is sent back ("...bash_code_execution_tool_result.caller:
+	// Extra inputs are not permitted"), which broke every multi-turn code-execution
+	// conversation relayed through /anthropic.
 	resultBlock := AnthropicContentBlock{
 		Type:      anthropicCodeExecResultBlockType(toolName),
 		ToolUseID: toolUseID,
 		Content:   &AnthropicContent{ContentObj: &inner},
-	}
-	if cec.Caller != nil {
-		resultBlock.Caller = &AnthropicToolCaller{
-			Type:   AnthropicToolCallerType(cec.Caller.Type),
-			ToolID: providerUtils.SanitizeAnthropicToolUseIDPtr(cec.Caller.ToolID),
-		}
 	}
 
 	return []AnthropicContentBlock{serverToolUse, resultBlock}
