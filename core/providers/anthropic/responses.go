@@ -8154,6 +8154,15 @@ func convertBifrostCodeExecCallToAnthropicBlocks(msg *schemas.ResponsesMessage) 
 		}
 	}
 
+	// A turn that stops for client tools can leave a code-execution call pending:
+	// Anthropic returns its server_tool_use with no result and runs it once the
+	// tool results come back. A result block built for it from nothing is refused
+	// on the next turn, so a call with no result goes out as the server_tool_use
+	// alone.
+	if !codeExecCallHasResult(cec, ci) {
+		return []AnthropicContentBlock{serverToolUse}
+	}
+
 	// 2. inner result-content object.
 	stdout := cec.Stdout
 	if stdout == nil && ci != nil {
@@ -8230,6 +8239,17 @@ func convertBifrostCodeExecCallToAnthropicBlocks(msg *schemas.ResponsesMessage) 
 	}
 
 	return []AnthropicContentBlock{serverToolUse, resultBlock}
+}
+
+// codeExecCallHasResult reports whether a code_interpreter_call carries any part
+// of a result: the Anthropic carry filled in by attachAnthropicCodeExecutionResult,
+// or neutral outputs from an OpenAI-origin call.
+func codeExecCallHasResult(cec *schemas.ResponsesCodeExecutionCall, ci *schemas.ResponsesCodeInterpreterToolCall) bool {
+	if cec.ResultType != "" || cec.Stdout != nil || cec.Stderr != nil || cec.ReturnCode != nil ||
+		cec.EncryptedStdout != nil || cec.ErrorCode != nil || cec.FileContent != nil || len(cec.Files) > 0 {
+		return true
+	}
+	return ci != nil && len(ci.Outputs) > 0
 }
 
 // convertBifrostUnsupportedToolCallToAnthropicMessage converts unsupported tool calls to text messages
