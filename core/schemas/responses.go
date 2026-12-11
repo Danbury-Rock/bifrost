@@ -2079,6 +2079,12 @@ type ResponsesCodeExecutionCall struct {
 	// Files lists outputs created during execution (charts, generated files).
 	Files []ResponsesCodeExecutionFileOutput `json:"code_execution_files,omitempty"`
 
+	// ResultOnly marks a result whose server_tool_use came in an earlier turn: a
+	// call left pending when the turn stopped for client tools gets its result at
+	// the top of the next response. It goes back to Anthropic as the result block
+	// alone.
+	ResultOnly bool `json:"code_execution_result_only,omitempty"`
+
 	// ContainerExpiresAt is the sandbox container expiry; its id lives on the
 	// neutral ResponsesCodeInterpreterToolCall.ContainerID.
 	ContainerExpiresAt *string `json:"code_execution_container_expires_at,omitempty"`

@@ -6908,8 +6908,12 @@ func convertAnthropicContentBlocksToResponsesMessages(ctx *schemas.BifrostContex
 			AnthropicContentBlockTypeBashCodeExecutionToolResult,
 			AnthropicContentBlockTypeTextEditorCodeExecutionToolResult:
 			// Fold the code-execution result onto the matching code_interpreter_call.
-			if block.ToolUseID != nil {
-				attachAnthropicCodeExecutionResult(bifrostMessages, *block.ToolUseID, block)
+			// A result with no call in this message belongs to a call left pending at
+			// the end of the previous turn; dropping it makes Anthropic refuse the
+			// next request, so it is kept as its own item.
+			if block.ToolUseID != nil &&
+				!attachAnthropicCodeExecutionResult(bifrostMessages, *block.ToolUseID, block) {
+				bifrostMessages = append(bifrostMessages, buildBifrostLateCodeExecutionResult(block))
 			}
 
 		case AnthropicContentBlockTypeAdvisorToolResult:
@@ -8008,8 +8012,9 @@ func buildBifrostCodeExecutionCall(block AnthropicContentBlock) schemas.Response
 
 // attachAnthropicCodeExecutionResult finds the most recent code_interpreter_call
 // matching toolUseID and folds the *_tool_result block onto it — both the
-// Anthropic fidelity carry and the neutral code_interpreter outputs.
-func attachAnthropicCodeExecutionResult(msgs []schemas.ResponsesMessage, toolUseID string, block AnthropicContentBlock) {
+// Anthropic fidelity carry and the neutral code_interpreter outputs. Reports
+// whether a matching call was found.
+func attachAnthropicCodeExecutionResult(msgs []schemas.ResponsesMessage, toolUseID string, block AnthropicContentBlock) bool {
 	for i := len(msgs) - 1; i >= 0; i-- {
 		msg := &msgs[i]
 		if msg.Type == nil || *msg.Type != schemas.ResponsesMessageTypeCodeInterpreterCall {
@@ -8092,8 +8097,38 @@ func attachAnthropicCodeExecutionResult(msgs []schemas.ResponsesMessage, toolUse
 		if carry.ErrorCode != nil {
 			msg.Status = schemas.Ptr("failed")
 		}
-		return
+		return true
 	}
+	return false
+}
+
+// buildBifrostLateCodeExecutionResult wraps a *_tool_result block whose
+// server_tool_use is not in the same message: the call was left pending at the
+// end of the previous turn. The item carries the result alone (ResultOnly), so
+// it goes back to Anthropic without a server_tool_use.
+func buildBifrostLateCodeExecutionResult(block AnthropicContentBlock) schemas.ResponsesMessage {
+	toolName := AnthropicToolNameCodeExecution
+	switch block.Type {
+	case AnthropicContentBlockTypeBashCodeExecutionToolResult:
+		toolName = AnthropicToolNameBashCodeExecution
+	case AnthropicContentBlockTypeTextEditorCodeExecutionToolResult:
+		toolName = AnthropicToolNameTextEditorCodeExecution
+	}
+	msgs := []schemas.ResponsesMessage{{
+		Type:   schemas.Ptr(schemas.ResponsesMessageTypeCodeInterpreterCall),
+		ID:     block.ToolUseID,
+		Status: schemas.Ptr("completed"),
+		ResponsesToolMessage: &schemas.ResponsesToolMessage{
+			CallID:                           block.ToolUseID,
+			ResponsesCodeInterpreterToolCall: &schemas.ResponsesCodeInterpreterToolCall{},
+			ResponsesCodeExecutionCall: &schemas.ResponsesCodeExecutionCall{
+				ToolName:   string(toolName),
+				ResultOnly: true,
+			},
+		},
+	}}
+	attachAnthropicCodeExecutionResult(msgs, *block.ToolUseID, block)
+	return msgs[0]
 }
 
 // convertBifrostCodeExecCallToAnthropicBlocks rebuilds the Anthropic
@@ -8236,6 +8271,11 @@ func convertBifrostCodeExecCallToAnthropicBlocks(msg *schemas.ResponsesMessage) 
 		Type:      anthropicCodeExecResultBlockType(toolName),
 		ToolUseID: toolUseID,
 		Content:   &AnthropicContent{ContentObj: &inner},
+	}
+
+	// The call itself went out in an earlier turn.
+	if cec.ResultOnly {
+		return []AnthropicContentBlock{resultBlock}
 	}
 
 	return []AnthropicContentBlock{serverToolUse, resultBlock}
