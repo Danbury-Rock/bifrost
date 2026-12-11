@@ -830,6 +830,25 @@ func (s *RDBLogStore) SearchLogs(ctx context.Context, filters SearchFilters, pag
 	return s.searchLogs(ctx, filters, pagination, s.listSelectColumns())
 }
 
+// SearchLogCosts searches with the cost projection.
+func (s *RDBLogStore) SearchLogCosts(ctx context.Context, filters SearchFilters, pagination PaginationOptions) (*SearchResult, error) {
+	return s.searchLogs(ctx, filters, pagination, s.costSelectColumns())
+}
+
+// costSelectColumns returns the SELECT clause for spend readers. It must stay free of
+// every payload column: the list projection still reads each row's history (its last
+// message on SQLite, all of it on Postgres), and a 500-row page of chat rows carrying
+// images was enough to run a 1 GiB replica out of memory.
+func (s *RDBLogStore) costSelectColumns() string {
+	return strings.Join([]string{
+		"id", "parent_request_id", "timestamp", "object_type", "provider", "model",
+		"selected_key_id", "virtual_key_id", "virtual_key_name",
+		"status", "cost",
+		"prompt_tokens", "completion_tokens", "total_tokens", "cached_read_tokens",
+		"created_at",
+	}, ", ")
+}
+
 // SearchLogsForBilling searches with the billing projection.
 func (s *RDBLogStore) SearchLogsForBilling(ctx context.Context, filters SearchFilters, pagination PaginationOptions) (*SearchResult, error) {
 	result, err := s.searchLogs(ctx, filters, pagination, s.billingSelectColumns())

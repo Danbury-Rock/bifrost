@@ -29,6 +29,9 @@
 
   # DAN-1599: go.mod replaces the core module with ../core (= /core from WORKDIR /app).
   COPY core/ /core/
+  # It also replaces framework and plugins/logging, for the cost-only /api/logs search.
+  COPY framework/ /framework/
+  COPY plugins/logging/ /plugins/logging/
   COPY transports/go.mod transports/go.sum ./
   RUN ls
   RUN cat go.mod

@@ -71,6 +71,10 @@ type LogStore interface {
 	// memory at once. Callers walk the result in BillingHydrationChunkSize slices,
 	// calling HydrateBillingChunk and then ReleaseBillingPayloads on each.
 	SearchLogsForBilling(ctx context.Context, filters SearchFilters, pagination PaginationOptions) (*SearchResult, error)
+	// SearchLogCosts is SearchLogs projected for callers that only read spend: identity,
+	// key, status, cost and token counts. It reads no message content, so a page of
+	// image-heavy rows costs the same memory as a page of short ones.
+	SearchLogCosts(ctx context.Context, filters SearchFilters, pagination PaginationOptions) (*SearchResult, error)
 	// HydrateBillingChunk restores offloaded pricing inputs for a small slice of rows.
 	// It skips rows that already carry everything pricing needs, so a store with
 	// nothing offloaded performs no I/O at all.

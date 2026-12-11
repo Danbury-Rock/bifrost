@@ -787,7 +787,13 @@ func (h *LoggingHandler) getLogs(ctx *fasthttp.RequestCtx) {
 		}
 	}
 
-	result, err := h.logManager.Search(ctx, filters, pagination)
+	// fields=cost serves spend readers (the gateway's cost sync). The full list reads each
+	// row's message history, and a page of image-bearing rows ran the process out of memory.
+	search := h.logManager.Search
+	if string(ctx.QueryArgs().Peek("fields")) == "cost" {
+		search = h.logManager.SearchCosts
+	}
+	result, err := search(ctx, filters, pagination)
 	if err != nil {
 		logger.Error("failed to search logs: %v", err)
 		SendError(ctx, fasthttp.StatusInternalServerError, fmt.Sprintf("Search failed: %v", err))
