@@ -697,6 +697,7 @@ type dashboardLogManager struct {
 	projects               []loggingplugin.KeyPair
 	mcpLog                 *logstore.MCPToolLog
 	lastLLMFilters         logstore.SearchFilters
+	lastSearch             string
 	lastMCPFilters         logstore.MCPToolLogSearchFilters
 	lastRecalculateFilters logstore.SearchFilters
 	lastRecalculateContext chan context.Context
@@ -710,6 +711,14 @@ func (m *dashboardLogManager) GetLog(ctx context.Context, id string) (*logstore.
 // Search implements the test double used by logging handler tests.
 func (m *dashboardLogManager) Search(ctx context.Context, filters *logstore.SearchFilters, pagination *logstore.PaginationOptions) (*logstore.SearchResult, error) {
 	m.lastLLMFilters = *filters
+	m.lastSearch = "list"
+	return &logstore.SearchResult{}, nil
+}
+
+// SearchCosts implements the test double used by logging handler tests.
+func (m *dashboardLogManager) SearchCosts(ctx context.Context, filters *logstore.SearchFilters, pagination *logstore.PaginationOptions) (*logstore.SearchResult, error) {
+	m.lastLLMFilters = *filters
+	m.lastSearch = "cost"
 	return &logstore.SearchResult{}, nil
 }
 
@@ -1069,6 +1078,43 @@ func TestProjectFilterReachesEveryLogQuery(t *testing.T) {
 			}
 			if got := mgr.lastLLMFilters.ProjectIDs; len(got) != 2 || got[0] != "proj-a" || got[1] != "proj-b" {
 				t.Fatalf("expected the project filter to reach the store, got %#v", got)
+			}
+		})
+	}
+}
+
+// TestGetLogsFieldsCostUsesTheCostProjection pins the memory guard for spend readers:
+// fields=cost must reach the cost projection with the caller's filters, and any other
+// value must keep the normal list projection.
+func TestGetLogsFieldsCostUsesTheCostProjection(t *testing.T) {
+	SetLogger(&mockLogger{})
+	cases := []struct {
+		uri  string
+		want string
+	}{
+		{"/api/logs?virtual_key_ids=vk-a,vk-b&fields=cost", "cost"},
+		{"/api/logs?virtual_key_ids=vk-a,vk-b", "list"},
+		{"/api/logs?virtual_key_ids=vk-a,vk-b&fields=everything", "list"},
+	}
+	for _, c := range cases {
+		t.Run(c.uri, func(t *testing.T) {
+			mgr := &dashboardLogManager{}
+			h := &LoggingHandler{logManager: mgr, redactedKeysManager: noRedactedKeys{}}
+			var req fasthttp.Request
+			req.SetRequestURI(c.uri)
+			ctx := &fasthttp.RequestCtx{}
+			ctx.Init(&req, &net.TCPAddr{IP: net.IPv4(127, 0, 0, 1), Port: 12345}, nil)
+
+			h.getLogs(ctx)
+
+			if got := ctx.Response.StatusCode(); got != fasthttp.StatusOK {
+				t.Fatalf("expected 200, got %d: %s", got, ctx.Response.Body())
+			}
+			if mgr.lastSearch != c.want {
+				t.Fatalf("expected the %s projection, got %q", c.want, mgr.lastSearch)
+			}
+			if got := mgr.lastLLMFilters.VirtualKeyIDs; len(got) != 2 || got[0] != "vk-a" || got[1] != "vk-b" {
+				t.Fatalf("expected the virtual key filter to reach the store, got %#v", got)
 			}
 		})
 	}

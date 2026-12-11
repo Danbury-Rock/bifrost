@@ -653,6 +653,12 @@ func (h *HybridLogStore) SearchLogs(ctx context.Context, filters SearchFilters, 
 	return h.inner.SearchLogs(ctx, filters, pagination)
 }
 
+// SearchLogCosts delegates to the inner store. The projection has no payload columns,
+// so there is nothing to hydrate.
+func (h *HybridLogStore) SearchLogCosts(ctx context.Context, filters SearchFilters, pagination PaginationOptions) (*SearchResult, error) {
+	return h.inner.SearchLogCosts(ctx, filters, pagination)
+}
+
 // SearchLogsForBilling delegates to the inner store. Hydration is deliberately NOT
 // done here — see HydrateBillingChunk.
 func (h *HybridLogStore) SearchLogsForBilling(ctx context.Context, filters SearchFilters, pagination PaginationOptions) (*SearchResult, error) {

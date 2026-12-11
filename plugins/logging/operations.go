@@ -1134,6 +1134,20 @@ func (p *LoggerPlugin) SearchLogs(ctx context.Context, filters logstore.SearchFi
 	return p.store.SearchLogs(ctx, filters, pagination)
 }
 
+// SearchLogCosts is SearchLogs with the cost projection: no message content.
+func (p *LoggerPlugin) SearchLogCosts(ctx context.Context, filters logstore.SearchFilters, pagination logstore.PaginationOptions) (*logstore.SearchResult, error) {
+	if pagination.Limit == 0 {
+		pagination.Limit = 50
+	}
+	if pagination.SortBy == "" {
+		pagination.SortBy = "timestamp"
+	}
+	if pagination.Order == "" {
+		pagination.Order = "desc"
+	}
+	return p.store.SearchLogCosts(ctx, filters, pagination)
+}
+
 // GetSessionLogs returns paginated logs for a single parent_request_id session.
 func (p *LoggerPlugin) GetSessionLogs(ctx context.Context, sessionID string, pagination logstore.PaginationOptions) (*logstore.SessionDetailResult, error) {
 	if pagination.Limit == 0 {

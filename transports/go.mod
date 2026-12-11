@@ -245,3 +245,8 @@ require (
 // DAN-1599: build against the in-repo core (carries the web-search chat patch), not the
 // published core module. core/ at transports/v2.2.3 is identical to core/v1.10.2 otherwise.
 replace github.com/maximhq/bifrost/core => ../core
+
+// DAN-1599: build the fork's logstore and logging plugin, not the published modules.
+replace github.com/maximhq/bifrost/framework => ../framework
+
+replace github.com/maximhq/bifrost/plugins/logging => ../plugins/logging
